@@ -1,0 +1,32 @@
+services:
+  frontend-form:
+    build: ./form
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_BASE_URL=http://localhost:8001
+    volumes:
+      - ./form:/app
+      - /app/node_modules
+    networks:
+      - microservices-network
+    depends_on:
+      - backend-write
+
+  frontend-list:
+    build: ./list
+    ports:
+      - "3001:3001"
+    environment:
+      - REACT_APP_API_BASE_URL=http://localhost:8002
+    volumes:
+      - ./list:/app
+      - /app/node_modules
+    networks:
+      - microservices-network
+    depends_on:
+      - backend-read
+
+networks:
+  microservices-network:
+    external: true

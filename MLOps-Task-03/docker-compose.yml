@@ -1,0 +1,110 @@
+networks:
+  microservices-network:
+    driver: bridge
+
+services:
+  mysql:
+    build: ./database
+    ports:
+      - "3307:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=password
+      - MYSQL_DATABASE=microservices_db
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - microservices-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  backend-write:
+    build: ./backend/write
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_URL=mysql+pymysql://root:password@mysql:3306/microservices_db
+    networks:
+      - microservices-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: sync
+          path: ./backend/write
+          target: /app
+        - action: rebuild
+          path: ./backend/write/requirements.txt
+
+  backend-read:
+    build: ./backend/read
+    ports:
+      - "8002:8002"
+    environment:
+      - DATABASE_URL=mysql+pymysql://root:password@mysql:3306/microservices_db
+    networks:
+      - microservices-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: sync
+          path: ./backend/read
+          target: /app
+        - action: rebuild
+          path: ./backend/read/requirements.txt
+
+  frontend-form:
+    build: ./frontend/form
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_BASE_URL=http://localhost:8001
+      - REACT_APP_READ_API_BASE_URL=http://localhost:8002
+    volumes:
+      - /app/node_modules
+    networks:
+      - microservices-network
+    depends_on:
+      - backend-write
+      - backend-read
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/form/src
+          target: /app/src
+        - action: sync
+          path: ./frontend/form/public
+          target: /app/public
+        - action: rebuild
+          path: ./frontend/form/package.json
+
+  frontend-list:
+    build: ./frontend/list
+    ports:
+      - "3001:3001"
+    environment:
+      - REACT_APP_API_BASE_URL=http://localhost:8002
+    volumes:
+      - /app/node_modules
+    networks:
+      - microservices-network
+    depends_on:
+      - backend-read
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/list/src
+          target: /app/src
+        - action: sync
+          path: ./frontend/list/public
+          target: /app/public
+        - action: rebuild
+          path: ./frontend/list/package.json
+
+volumes:
+  mysql_data:
